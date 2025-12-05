@@ -177,7 +177,6 @@ export default function Home() {
             {/* Final Verdict */}
             <VerdictCard
               verdict={verdict.verdict}
-              timestamp={new Date(verdict.created_at).toLocaleString()}
             />
 
             <div ref={scrollRef} />
