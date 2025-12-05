@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { redis } from '@/lib/redis';
+
+// Rate Limiting Constants
+const RATE_LIMIT_WINDOW = 600; // 10 minutes
+const RATE_LIMIT_MAX_REQUESTS = 5;
+
+export async function POST(request: Request) {
+    try {
+        const body = await request.json();
+        const { id, prompt, image_url, user_id } = body;
+
+        if (!id || !prompt) {
+            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+        }
+
+        // 1. Kavacha: Rate Limiting
+        // Using a simple IP-based or UserID-based key
+        // In Vercel, x-forwarded-for or similar headers can be used for IP
+        const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
+        const rateLimitKey = `rate_limit:${ip}`;
+
+        const currentRequests = await redis.incr(rateLimitKey);
+
+        if (currentRequests === 1) {
+            await redis.expire(rateLimitKey, RATE_LIMIT_WINDOW);
+        }
+
+        if (currentRequests > RATE_LIMIT_MAX_REQUESTS) {
+            return NextResponse.json({ error: 'Rate limit exceeded (Kavacha Protocol)' }, { status: 429 });
+        }
+
+        // 2. Push to Redis Queue
+        const jobData = {
+            id,
+            prompt,
+            image_url,
+            user_id,
+            timestamp: Date.now()
+        };
+
+        await redis.rpush('panchayat_jobs', JSON.stringify(jobData));
+
+        return NextResponse.json({ success: true, id });
+
+    } catch (error) {
+        console.error('Submission Error:', error);
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}
