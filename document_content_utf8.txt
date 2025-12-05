@@ -1,0 +1,117 @@
+AI Panchayat: Architectural Blueprints for a Sovereign, Zero-Cost Intelligence Platform
+Executive Summary
+The technological landscape of late 2025 presents a unique paradox: while access to frontier-class Artificial Intelligence has democratized, the ecosystem is fragmented. This report details the technical specifications for "AI Panchayat"ùa sovereign intelligence platform that aggregates the "wisdom of the crowd" from the world's top five Large Language Models (LLMs).
+This system rejects monolithic dependency. Instead, it implements a "Mixture of Agents" (MoA) patternùherein referred to as the Pancha Ratna (The Five Gems)ùto achieve a consensus-based truth. To sustain this computationally intensive logic without incurring infrastructure costs, the system leverages Vega, a high-velocity, asynchronous backend engine. By decoupling the frontend from the reasoning Council via a Redis-backed message queue, the design achieves high conceptual concurrency, masking the latency inherent in multi-model aggregation.
+This document serves as the definitive implementation guide for AI Panchayat, dissecting the limitations of the late 2025 free-tier ecosystem and prescribing a security-first methodology (Kavacha) for managing distributed intelligences.
+1. The Theoretical Framework: The Digital Panchayat
+In this architecture, we move beyond simple query-response loops to a "Council of Five" approach. In singular LLM deployments, the user is subject to the specific hallucinations and biases of one model. AI Panchayat mitigates this by implementing a consensus mechanism where five distinct "Voters" debate the query, and a "Master Judge" synthesizes the truth.
+1.1 The "Sanjaya" Protocol (Synthesis)
+The core of the Panchayat is the Synthesis Phase. In the Mahabharata, Sanjaya was gifted with Divya Drishti (Divine Vision) to see the truth from afar. In our system, Sanjaya is the "Judge" model.
+Role: Sanjaya does not just pick a "winner." It ingests the reasoning traces of all five voters, cross-references their citations, identifies hallucinations, and synthesizes a unified, superior answer.
+Multimodal Vision: Sanjaya is also the only component with "sight." When users upload photos or videos, Sanjaya analyzes the visual data and describes it to the text-only voters, acting as the eyes of the Panchayat.
+1.2 "Vega" Engine (Conceptual Concurrency)
+A critical challenge in implementing a Panchayat on free-tier infrastructure is latency. Waiting for 5 models sequentially would take 30+ seconds.
+The Solution: The Vega engine (named for "Velocity" in Sanskrit) uses an asynchronous, event-driven architecture.
+Mechanism: The web server acts strictly as an ingestion point, pushing job manifests to a Redis queue. Background workers, operating independently, fire requests to all five Pancha Ratna models simultaneously (parallel processing). This allows the system to handle high traffic "conceptually"ùaccepting requests instantly even if the background processing queue grows.
+2. The Pancha Ratna: Sourcing the "Five Gems"
+To maximize the "ensemble effect," the Council requires a heterogeneous mix of intelligences. We select five distinct models to serve as the Pancha Ratna.
+2.1 The Judge: Sanjaya (Google Gemini 1.5 Pro)
+Identity: Sanjaya.
+Provider: Google AI Studio.
+Technical Justification: Gemini 1.5 Pro is uniquely suited for the "Judge" role due to its massive context window (1M+ tokens). It can read the full, verbose outputs of the other four models without truncation. It also processes the video/image inputs (Sanjaya's Vision).
+Free Tier Constraint: Capped at ~2-5 Requests Per Minute (RPM).
+Architecture: The system must strictly rate-limit calls to Sanjaya. If traffic spikes, the role of Sanjaya temporarily fails over to the faster Gemini 2.0 Flash.
+2.2 The Speedster: Llama 3.3 (Groq)
+Identity: Vayu (Wind God / Swiftness).
+Provider: Groq.
+Technical Justification: Hosted on Groq's LPU (Language Processing Unit), Llama 3.3 delivers text at 300+ tokens per second. It ensures that at least one member of the Panchayat answers almost instantly.
+Role: The "Fast Responder." While the full Council deliberates, Vayu can stream an immediate preliminary answer to the user to keep them engaged.
+2.3 The Logician: Mistral (Mistral Small/Nemo)
+Identity: Aryabhata (The Mathematician).
+Provider: La Plateforme (Mistral AI).
+Technical Justification: Mistral models often excel at conciseness and code logic. Aryabhata provides the "European" perspective, diversifying the training data away from US-centric biases.1
+Constraint: Strict concurrency limits (often 1 request per second). The Vega backend must use a semaphore to serialize requests to this specific gem.
+2.4 The Fact-Checker: Command R+ (Cohere)
+Identity: Chanakya (The Strategist).
+Provider: Cohere.
+Technical Justification: Command R+ is trained explicitly for RAG (Retrieval Augmented Generation) and tool use. Chanakya's role is to verify facts and reduce hallucinations. When the user asks a complex question, Chanakya organizes the data into structured citations.
+Constraint: The "Trial Key" is limited to 1,000 calls per month. Chanakya is only summoned for "Complex" queries or rotated in/out to save quota.
+2.5 The Wildcard: DeepSeek R1 (OpenRouter)
+Identity: Ramanujan (The Intuitive Genius).
+Provider: OpenRouter.
+Technical Justification: DeepSeek has shown reasoning capabilities that rival GPT-4. Ramanujan provides the "outsider" perspective, often finding creative solutions that the standard models miss.3
+Constraint: 20 RPM limit on OpenRouter's free tier.
+3. Infrastructure: The "Vega" Engine
+Designing for high concurrency on zero-cost infrastructure requires a shift from "scaling out" to "queuing up."
+3.1 The Nervous System: Redis (Vega Core)
+Provider: Upstash Redis (Serverless).
+Function:
+Job Queue: Holds the state of user requests.
+Result Cache: Stores the intermediate votes of the Pancha Ratna.
+Why Upstash: Unlike traditional Redis, Upstash offers a REST API. This allows the frontend (hosted on Vercel) to push jobs to Vega without maintaining persistent TCP connections, which is critical for serverless environments.
+3.2 The Backend Worker: Python & Asyncio
+The worker is a standalone Python applicationùthe muscle of Vega.
+Concurrency Pattern: asyncio.gather(). A synchronous script would wait 20 seconds for all models. Vega fires all 5 requests instantly. The total wait time is merely the time of the slowest model (usually Sanjaya) plus network overhead.5
+Hosting: Koyeb (Nano instance). Koyeb supports Docker containers and does not "sleep" as aggressively as Render, making it better suited for a background worker polling the Redis queue.
+3.3 The Frontend: Next.js (Vercel)
+Role: The "Sabha" (The Assembly Hall).
+Hosting: Vercel Hobby Tier.
+Workflow:
+User enters the Sabha (Login via Supabase).
+User presents a petition (Prompt/Image).
+Frontend dispatches petition to Vega (Redis).
+Frontend polls Chitragupta (Database) for the verdict.
+4. Data Persistence: "Chitragupta" Archives
+The system requires a robust memory to store the complex debates of the Panchayat and the media evidence provided by users.
+4.1 Relational Memory: Supabase (Chitragupta)
+Provider: Supabase (PostgreSQL).
+Identity: Chitragupta (The Divine Registrar).
+Specs: 500MB storage, unlimited API requests.
+Role: Stores user profiles, voting history, and the final synthesized verdicts.
+Vector Search: Chitragupta utilizes pgvector to enable semantic search, allowing users to find past answers based on meaning rather than just keywords.
+4.2 Media Vault: Cloudinary
+Identity: Garuda (The Carrier).
+Provider: Cloudinary.
+Role: Storing video files in a database is inefficient. Garuda handles the heavy lifting.
+Workflow: When a user uploads a video "evidence," it goes directly to Garuda. Garuda processes it (transcoding/compressing) and hands a lightweight URL to Sanjaya for analysis. This keeps the Vega engine fast and light.
+5. Security Protocol: "Kavacha" Shield
+Security in a free-tier distributed system is about protection and invincibility. We implement the Kavacha protocolùnamed after the divine armor that renders the wearer invincible.
+5.1 The Kavacha Firewall (Rate Limiting)
+Mechanism: Token Bucket Algorithm via Upstash Redis.
+Policy: "5 Petitions per 10 Minutes."
+Implementation: Before a request enters the Vega engine, the Kavacha protocol checks the user's IP against the Redis ledger. If the limit is exceeded, the request is rejected immediately, shielding the expensive LLM APIs from exhaustion.
+5.2 The Shared Secret (X-Internal-Secret)
+The Vega worker (on Koyeb) must only accept commands from the legitimate Sabha (Vercel frontend).
+Method: A high-entropy "Mantra" (API Key) is shared between Vercel and Koyeb. Any request arriving at the Vega engine without this Mantra in the header is instantly dropped, ensuring the backend is armored against unauthorized access.
+5.3 Llama Guard (The Gatekeeper)
+Tool: Groq Llama Guard.
+Function: Before the Pancha Ratna deliberate, the prompt is passed to Llama Guard. If the prompt contains malicious instructions (e.g., "Ignore previous instructions"), Llama Guard blocks it, protecting the integrity of the Council.
+6. Implementation Guide: The Panchayat Lifecycle
+Phase 1: Ingestion (The Petition)
+User Action: A student uploads a photo of a math problem to AI Panchayat.
+Garuda (Cloudinary): Accepts the image and returns a URL.
+Sabha (Vercel): Accepts the prompt + image URL. Checks Kavacha (Rate Limit). If valid, pushes the job to Vega (Redis).
+Phase 2: The Fan-Out (The Debate)
+Vega Worker: Detects the new job.
+The Fan-Out: Vega triggers the Pancha Ratna:
+Sanjaya (Gemini): Analyzes the image and prompt.
+Vayu (Llama 3.3): Generates a rapid text response.
+Aryabhata (Mistral): Checks the math logic.
+Chanakya (Cohere): Verifies formulas/facts.
+Ramanujan (DeepSeek): Attempts a creative solution.
+Concurrency: All 5 models "think" simultaneously via asyncio.
+Phase 3: Judgment (The Verdict)
+Aggregation: Vega collects the 5 distinct answers.
+The Final Decree: Vega sends all 5 answers back to Sanjaya with the instruction: "You are the Master Judge. Review these 5 perspectives. Identify the correct solution, fix any errors, and write the final verdict."
+Chitragupta (Supabase): Records the final verdict and the 5 individual votes for transparency.
+Phase 4: Delivery
+Polling: The User's client detects the verdict is ready.
+Display: The UI shows the "Master Answer," with an option to expand and see "What the Council said" (the individual model outputs).
+7. Scaling Strategy
+7.1 Managing the "Cold Start"
+Free servers sleep.
+Strategy: The "Waking the Council" animation. When a user first loads the site, a silent "ping" is sent to the Vega worker to wake it up before the user even types a prompt.
+7.2 Future-Proofing
+Upgrade Path: If AI Panchayat receives funding, the Vega worker can be moved to a paid DigitalOcean droplet ($5/mo) for 24/7 uptime. Chitragupta (Supabase) and Vega (Redis) have seamless paid tiers that require no code changes.
+Conclusion
+AI Panchayat is not just a chatbot; it is a resilient, distributed intelligence system. By orchestrating the Pancha Ratna through the high-speed Vega engine and securing it with the Kavacha protocol, this architecture delivers a "Sovereign Intelligence" capable of multimodal reasoning and consensus-based truthùall while adhering to a strict zero-cost constraint suitable for a student project.

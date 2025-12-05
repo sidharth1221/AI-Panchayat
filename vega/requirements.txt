@@ -1,0 +1,11 @@
+aiohttp
+redis
+python-dotenv
+google-generativeai
+groq
+mistralai
+cohere
+openai
+supabase
+cryptography
+upstash-redis
