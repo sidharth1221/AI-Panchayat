@@ -47,6 +47,13 @@ class SanjayaClient:
         2. Identify the correct solution and fix any errors.
         3. Synthesize a final, superior verdict.
         4. Cite which council member provided the most valuable insight if applicable.
+        
+        Output strictly in JSON format:
+        {
+            "analysis": "Detailed synthesis of the debate...",
+            "summary": "A concise 2-3 sentence summary of the decision.",
+            "final_verdict": "The final, authoritative answer."
+        }
         """
         return await self.generate(synthesis_prompt)
 
