@@ -5,13 +5,14 @@ import { Send, Image as ImageIcon, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 interface PetitionInputProps {
-    onSubmit: (text: string, image: File | null) => Promise<void>
+    onSubmit: (text: string, image: File | null, mode: "speed" | "council" | "multitask") => Promise<void>
     isLoading: boolean
 }
 
 export function PetitionInput({ onSubmit, isLoading }: PetitionInputProps) {
     const [text, setText] = useState("")
     const [image, setImage] = useState<File | null>(null)
+    const [mode, setMode] = useState<"speed" | "council" | "multitask">("speed")
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -25,7 +26,7 @@ export function PetitionInput({ onSubmit, isLoading }: PetitionInputProps) {
 
     const handleSubmit = async () => {
         if (!text.trim() && !image) return
-        await onSubmit(text, image)
+        await onSubmit(text, image, mode)
         setText("")
         setImage(null)
         if (textareaRef.current) textareaRef.current.style.height = "auto"
@@ -53,6 +54,37 @@ export function PetitionInput({ onSubmit, isLoading }: PetitionInputProps) {
                     </div>
                 )}
 
+                {/* Mode Slider */}
+                <div className="absolute -top-12 right-0 flex items-center gap-2 bg-muted/80 p-1 rounded-full border border-border">
+                    <button
+                        onClick={() => setMode("speed")}
+                        className={cn(
+                            "px-3 py-1 rounded-full text-xs font-medium transition-all",
+                            mode === "speed" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        )}
+                    >
+                        ⚡ Speed
+                    </button>
+                    <button
+                        onClick={() => setMode("council")}
+                        className={cn(
+                            "px-3 py-1 rounded-full text-xs font-medium transition-all",
+                            mode === "council" ? "bg-purple-600 text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        )}
+                    >
+                        🏛️ Council
+                    </button>
+                    <button
+                        onClick={() => setMode("multitask")}
+                        className={cn(
+                            "px-3 py-1 rounded-full text-xs font-medium transition-all",
+                            mode === "multitask" ? "bg-orange-600 text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        )}
+                    >
+                        🔀 Multi-Task
+                    </button>
+                </div>
+
                 <div className="flex items-end gap-2 bg-muted/50 p-2 rounded-xl border border-transparent focus-within:border-primary/50 transition-colors">
                     <button
                         onClick={() => fileInputRef.current?.click()}
@@ -74,7 +106,13 @@ export function PetitionInput({ onSubmit, isLoading }: PetitionInputProps) {
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="State your petition to the Panchayat..."
+                        placeholder={
+                            mode === "speed"
+                                ? "Ask Vayu for a quick answer..."
+                                : mode === "multitask"
+                                    ? "Assign multiple tasks to the Council..."
+                                    : "Petition the Council for a verdict..."
+                        }
                         className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-[200px] py-2 px-1 text-sm md:text-base"
                         rows={1}
                     />

@@ -1,120 +1,141 @@
 'use client';
 
 import { createClient } from '@/utils/supabase/client';
-import { useState } from 'react';
-import { ShieldCheck, AlertTriangle } from 'lucide-react';
-import Image from 'next/image';
+import { useState, useEffect } from 'react';
+import { User, Lock, Moon, Sun, User as UserIcon, Loader2 } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { useRouter } from 'next/navigation';
 
 export default function SettingsPage() {
     const [loading, setLoading] = useState(false);
-    const [factorId, setFactorId] = useState<string | null>(null);
-    const [qrCode, setQrCode] = useState<string | null>(null);
-    const [verifyCode, setVerifyCode] = useState('');
-    const [status, setStatus] = useState<'idle' | 'enrolling' | 'verifying' | 'success' | 'error'>('idle');
+    const [user, setUser] = useState<any>(null);
+    const [username, setUsername] = useState('');
+    const [msg, setMsg] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+    const { theme, setTheme } = useTheme();
     const supabase = createClient();
+    const router = useRouter();
 
-    const startEnrollment = async () => {
+    useEffect(() => {
+        const getUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                setUser(user);
+                setUsername(user.user_metadata?.full_name || '');
+            } else {
+                router.push('/login');
+            }
+        };
+        getUser();
+    }, [router, supabase.auth]);
+
+    const handleUpdateProfile = async (e: React.FormEvent) => {
+        e.preventDefault();
         setLoading(true);
-        setStatus('enrolling');
+        setMsg(null);
 
-        const { data, error } = await supabase.auth.mfa.enroll({
-            factorType: 'totp',
+        const { error } = await supabase.auth.updateUser({
+            data: { full_name: username }
         });
 
         if (error) {
-            console.error(error);
-            setStatus('error');
+            setMsg({ type: 'error', text: error.message });
         } else {
-            setFactorId(data.id);
-            setQrCode(data.totp.qr_code);
-        }
-        setLoading(false);
-    };
-
-    const verifyEnrollment = async () => {
-        if (!factorId) return;
-        setLoading(true);
-
-        const { error } = await supabase.auth.mfa.challengeAndVerify({
-            factorId,
-            code: verifyCode,
-        });
-
-        if (error) {
-            console.error(error);
-            setStatus('error');
-        } else {
-            setStatus('success');
+            setMsg({ type: 'success', text: 'Profile updated successfully' });
+            router.refresh(); // Refresh to update header
         }
         setLoading(false);
     };
 
     return (
-        <main className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-            <div className="max-w-2xl mx-auto space-y-8">
+        <main className="min-h-screen bg-background text-foreground p-4 md:p-8 font-sans pt-24">
+            <div className="max-w-2xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-5 duration-500">
                 <header>
-                    <h1 className="text-3xl font-bold text-amber-500">Security Settings</h1>
-                    <p className="text-slate-400">Manage your Kavacha Protocol settings.</p>
+                    <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary inline-block">
+                        Settings
+                    </h1>
+                    <p className="text-muted-foreground mt-2">Manage your identity and preferences.</p>
                 </header>
 
-                <section className="bg-slate-900 border border-slate-800 p-6 rounded-xl space-y-6">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h2 className="text-xl font-semibold flex items-center gap-2">
-                                <ShieldCheck className="text-amber-500" /> Two-Factor Authentication
-                            </h2>
-                            <p className="text-slate-400 text-sm">Secure your account with TOTP (Google Authenticator).</p>
+                <div className="grid gap-6">
+                    {/* Profile Section */}
+                    <section className="bg-card border border-border p-6 rounded-2xl shadow-sm space-y-6">
+                        <div className="flex items-center gap-2 text-xl font-semibold text-primary">
+                            <UserIcon className="w-5 h-5" />
+                            <h2>Profile</h2>
                         </div>
-                        {status === 'idle' && (
-                            <button
-                                onClick={startEnrollment}
-                                disabled={loading}
-                                className="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg font-medium transition-colors"
-                            >
-                                Enable 2FA
-                            </button>
-                        )}
-                    </div>
 
-                    {status === 'enrolling' && qrCode && (
-                        <div className="space-y-4 animate-in fade-in slide-in-from-top-4">
-                            <div className="bg-white p-4 rounded-lg inline-block">
-                                <Image src={qrCode} alt="QR Code" width={192} height={192} className="w-48 h-48" unoptimized />
-                            </div>
-                            <p className="text-sm text-slate-300">
-                                Scan this QR code with your authenticator app (e.g., Google Authenticator).
-                            </p>
-                            <div className="flex gap-2">
+                        <form onSubmit={handleUpdateProfile} className="space-y-4">
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-muted-foreground">Username / Display Name</label>
                                 <input
                                     type="text"
-                                    value={verifyCode}
-                                    onChange={(e) => setVerifyCode(e.target.value)}
-                                    placeholder="Enter 6-digit code"
-                                    className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-amber-500"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value)}
+                                    placeholder="Enter your name"
+                                    className="w-full bg-background/50 border border-border rounded-xl py-3 px-4 outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                                 />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-muted-foreground">Email</label>
+                                <div className="w-full bg-muted/50 border border-border rounded-xl py-3 px-4 text-muted-foreground cursor-not-allowed flex items-center gap-2">
+                                    <Lock className="w-4 h-4" />
+                                    {user?.email}
+                                </div>
+                            </div>
+
+                            {msg && (
+                                <div className={`p-3 rounded-lg text-sm border ${msg.type === 'success' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
+                                    {msg.text}
+                                </div>
+                            )}
+
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="bg-primary text-primary-foreground hover:bg-primary/90 px-6 py-2 rounded-lg font-medium transition-colors flex items-center gap-2"
+                            >
+                                {loading ? <Loader2 className="animate-spin w-4 h-4" /> : 'Save Changes'}
+                            </button>
+                        </form>
+                    </section>
+
+                    {/* Appearance Section */}
+                    <section className="bg-card border border-border p-6 rounded-2xl shadow-sm space-y-6">
+                        <div className="flex items-center gap-2 text-xl font-semibold text-primary">
+                            <Sun className="w-5 h-5 hidden dark:block" />
+                            <Moon className="w-5 h-5 block dark:hidden" />
+                            <h2>Appearance</h2>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                            <div className="space-y-1">
+                                <p className="font-medium">Theme Mode</p>
+                                <p className="text-sm text-muted-foreground">Select your preferred interface theme.</p>
+                            </div>
+                            <div className="flex bg-muted/50 p-1 rounded-lg border border-border">
                                 <button
-                                    onClick={verifyEnrollment}
-                                    disabled={loading || verifyCode.length !== 6}
-                                    className="bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg font-medium"
+                                    onClick={() => setTheme('light')}
+                                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${theme === 'light' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                                 >
-                                    Verify
+                                    Light
+                                </button>
+                                <button
+                                    onClick={() => setTheme('dark')}
+                                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${theme === 'dark' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                                >
+                                    Dark
+                                </button>
+                                <button
+                                    onClick={() => setTheme('system')}
+                                    className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${theme === 'system' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                                >
+                                    System
                                 </button>
                             </div>
                         </div>
-                    )}
-
-                    {status === 'success' && (
-                        <div className="bg-green-900/20 border border-green-500/50 p-4 rounded-lg text-green-400 flex items-center gap-2">
-                            <ShieldCheck size={20} /> 2FA is successfully enabled.
-                        </div>
-                    )}
-
-                    {status === 'error' && (
-                        <div className="bg-red-900/20 border border-red-500/50 p-4 rounded-lg text-red-400 flex items-center gap-2">
-                            <AlertTriangle size={20} /> An error occurred. Please try again.
-                        </div>
-                    )}
-                </section>
+                    </section>
+                </div>
             </div>
         </main>
     );

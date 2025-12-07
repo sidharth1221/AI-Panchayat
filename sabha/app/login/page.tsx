@@ -2,13 +2,14 @@
 
 import { createClient } from '@/utils/supabase/client';
 import { useState } from 'react';
-import { Loader2, ArrowLeft, Mail, KeyRound } from 'lucide-react';
+import { Loader2, ArrowLeft, Mail, KeyRound, User as UserIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 export default function LoginPage() {
     const [loading, setLoading] = useState(false);
     const [email, setEmail] = useState('');
+    const [fullName, setFullName] = useState('');
     const [otp, setOtp] = useState('');
     const [step, setStep] = useState<'email' | 'otp'>('email');
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -24,6 +25,9 @@ export default function LoginPage() {
             email,
             options: {
                 shouldCreateUser: true,
+                data: {
+                    full_name: fullName,
+                }
             }
         });
 
@@ -118,6 +122,16 @@ export default function LoginPage() {
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
+                                className="w-full bg-background/50 border border-border rounded-xl py-3 pl-10 pr-4 outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                            />
+                        </div>
+                        <div className="relative">
+                            <UserIcon className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+                            <input
+                                type="text"
+                                placeholder="Your Name (Optional for new users)"
+                                value={fullName}
+                                onChange={(e) => setFullName(e.target.value)}
                                 className="w-full bg-background/50 border border-border rounded-xl py-3 pl-10 pr-4 outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                             />
                         </div>

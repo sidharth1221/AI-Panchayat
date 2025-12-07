@@ -40,6 +40,7 @@ def decrypt(encrypted_text: str) -> str:
     """
     Decrypts text using AES-256-GCM.
     Expects format: iv_hex:tag_hex:ciphertext_hex
+    Supports key rotation via INTERNAL_SECRET_OLD.
     """
     if not encrypted_text:
         return ""
@@ -51,14 +52,26 @@ def decrypt(encrypted_text: str) -> str:
         tag = bytes.fromhex(tag_hex)
         ciphertext = bytes.fromhex(ciphertext_hex)
         
-        key = get_key()
-        aesgcm = AESGCM(key)
-        
         # Reconstruct ciphertext + tag for cryptography lib
         data = ciphertext + tag
         
-        decrypted_bytes = aesgcm.decrypt(iv, data, None)
-        return decrypted_bytes.decode()
+        # Try current key
+        try:
+            key = get_key()
+            aesgcm = AESGCM(key)
+            decrypted_bytes = aesgcm.decrypt(iv, data, None)
+            return decrypted_bytes.decode()
+        except Exception:
+            # Try old key if available
+            old_secret = os.getenv("INTERNAL_SECRET_OLD")
+            if old_secret:
+                old_key = hashlib.sha256(old_secret.encode()).digest()
+                aesgcm_old = AESGCM(old_key)
+                decrypted_bytes = aesgcm_old.decrypt(iv, data, None)
+                return decrypted_bytes.decode()
+            else:
+                raise # Re-raise if no old key or old key also fails
+                
     except Exception as e:
         print(f"Decryption failed: {e}")
         return "[Encrypted Data]"

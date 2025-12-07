@@ -8,7 +8,7 @@ const RATE_LIMIT_MAX_REQUESTS = 5;
 export async function POST(request: Request) {
     try {
         const body = await request.json();
-        const { id, prompt, image_url, user_id } = body;
+        const { id, prompt, image_url, user_id, mode, history } = body;
 
         if (!id || !prompt) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -36,6 +36,8 @@ export async function POST(request: Request) {
             prompt,
             image_url,
             user_id,
+            mode,
+            history: history || [], // Pass history to worker
             timestamp: Date.now()
         };
 

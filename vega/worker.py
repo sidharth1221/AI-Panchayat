@@ -1,11 +1,16 @@
 import asyncio
 import json
 import time
+import warnings
+
+# Suppress Pydantic V1 compatibility warnings from dependencies (e.g., Cohere)
+warnings.filterwarnings("ignore", category=UserWarning, module="pydantic")
 from upstash_redis import Redis
 from vega.config import Config
 from vega.clients import SanjayaClient, VayuClient, AryabhataClient, ChanakyaClient, RamanujanClient, LlamaGuardClient
 from supabase import create_client, Client
 from vega.crypto_utils import encrypt
+from datetime import datetime
 
 # Initialize Clients
 redis = Redis(url=Config.UPSTASH_REDIS_REST_URL, token=Config.UPSTASH_REDIS_REST_TOKEN)
@@ -20,13 +25,19 @@ llama_guard = LlamaGuardClient()
 
 QUEUE_KEY = "panchayat_jobs"
 
-async def get_response(client, name, prompt, all_clients):
+async def get_response(client, name, prompt, all_clients, history=None):
     """
     Helper function to get response from a model with Dynamic Pool Fallback.
     """
     try:
         # Attempt primary model
-        response = await client.generate(prompt)
+        # Check if client.generate accepts history (it should now)
+        try:
+            response = await client.generate(prompt, history=history)
+        except TypeError:
+             # Fallback for clients that might not have updated signature yet (safety)
+            response = await client.generate(prompt)
+            
         # Check for error strings
         if response and "Error" in response and len(response) < 200: 
              raise Exception(response)
@@ -51,7 +62,52 @@ async def get_response(client, name, prompt, all_clients):
         
         return f"Error: All models failed for {name}'s task."
 
-async def classify_complexity(prompt):
+async def distribute_tasks(prompt):
+    """
+    Uses Sanjaya (Gemini) to break down a complex user prompt into sub-tasks 
+    and assign them to the best-suited model.
+    """
+    try:
+        planning_prompt = f"""
+        You are the Supervisor of the AI Panchayat. 
+        Your goal is to break down the user's request into distinct events/tasks and assign each to the most capable model.
+        
+        The Council Members:
+        1. Aryabhata: Math, Logic, Physics, Coding, Complex Calculations.
+        2. Chanakya: History, Politics, Facts, Current Events, Geography.
+        3. Vayu: General knowledge, Creative writing, Simple queries, Speed.
+        4. Ramanujan: Abstract thinking, Philosophy, Riddles, "Wildcard" difficult problems.
+        
+        User Request: "{prompt}"
+        
+        Output STRICTLY a JSON list of objects:
+        [
+            {{ "task": "Calculate the trajectory...", "model": "aryabhata" }},
+            {{ "task": "Explain the historical context...", "model": "chanakya" }}
+        ]
+        """
+        response = await sanjaya.generate(planning_prompt)
+        # Clean response to get just JSON
+        start = response.find('[')
+        end = response.rfind(']') + 1
+        if start != -1 and end != -1:
+            json_str = response[start:end]
+            return json.loads(json_str)
+        else:
+             # Fallback: Just give it all to Vayu if parsing fails
+             return [{"task": prompt, "model": "vayu"}]
+    except Exception as e:
+        print(f"Task Distribution Error: {e}")
+        return [{"task": prompt, "model": "vayu"}]
+
+async def classify_complexity(prompt, mode=None):
+    if mode == "multitask" or mode == "debate":
+        return "MULTITASK"
+    if mode == "speed":
+        return "SIMPLE"
+    if mode == "council":
+        return "COMPLEX"
+        
     try:
         # Use Vayu (Llama 3.3) for speed
         analysis_prompt = f"""
@@ -74,6 +130,10 @@ async def process_job(job_data):
     prompt = job_data.get("prompt")
     image_url = job_data.get("image_url")
     user_id = job_data.get("user_id")
+    mode = job_data.get("mode") # "speed" or "council" or None
+    
+    start_time = time.time()
+    models_used = []
 
     print(f"Processing Job {job_id}: {prompt[:50]}...")
 
@@ -96,25 +156,62 @@ async def process_job(job_data):
             print(f"Database Error: {e}")
         return
 
+    # 0.1 Fetch History (Context)
+    # Priority: Payload History (from Frontend) > DB History (Legacy/Fallback)
+    history = job_data.get("history", [])
+    
+    if not history:
+        try:
+            # Fetch last 10 verdicts for this user
+            response = supabase.table("verdicts").select("prompt, verdict, created_at").eq("user_id", user_id).order("created_at", desc=True).limit(10).execute()
+            raw_history = response.data
+            
+            # Reverse to chronological order
+            raw_history.reverse()
+            
+            for item in raw_history:
+                try:
+                    decrypted_prompt = decrypt(item['prompt'])
+                    decrypted_verdict = decrypt(item['verdict'])
+                    
+                    # Parse verdict if it's JSON to get the final text
+                    final_text = decrypted_verdict
+                    try:
+                        v_json = json.loads(decrypted_verdict)
+                        if isinstance(v_json, dict):
+                            final_text = v_json.get("final_verdict") or v_json.get("verdict") or decrypted_verdict
+                    except:
+                        pass
+                    
+                    history.append({"role": "User", "content": decrypted_prompt})
+                    history.append({"role": "Sanjaya", "content": final_text})
+                except:
+                    continue
+                    
+        except Exception as e:
+            print(f"History Fetch Error: {e}")
+            # Continue without history if fetch fails
+
     # 0.5 Smart Routing
-    complexity = await classify_complexity(prompt)
-    print(f"Job {job_id} Complexity: {complexity}")
+    complexity = await classify_complexity(prompt, mode)
+    print(f"Job {job_id} Complexity: {complexity} (Mode: {mode})")
     
     named_results = {}
     verdict = ""
     
     if complexity == "SIMPLE":
-        print("⚡ Fast Tracking Simple Query...")
-        # Only Sanjaya answers directly
-        sanjaya_response = await sanjaya.generate(prompt)
-        verdict = sanjaya_response
+        print("⚡ Fast Tracking Simple Query via Vayu...")
+        # Vayu answers directly (The Speedster)
+        vayu_response = await vayu.generate(prompt, history=history)
+        verdict = vayu_response
+        models_used.append("vayu")
         
         named_results = {
-            "vayu": "Skipped (Simple Query)",
+            "vayu": vayu_response,
             "aryabhata": "Skipped (Simple Query)",
             "chanakya": "Skipped (Simple Query)",
             "ramanujan": "Skipped (Simple Query)",
-            "sanjaya": "Direct Response"
+            "sanjaya": "Skipped (Simple Query)"
         }
     else:
         # Fan-out: Request all 5 models in parallel with Dynamic Fallback Logic
@@ -125,33 +222,122 @@ async def process_job(job_data):
             "Aryabhata": aryabhata,
             "Chanakya": chanakya,
             "Ramanujan": ramanujan,
-            # Sanjaya is the judge, but can also be a fallback if needed? 
-            # Usually judge doesn't vote, but for resilience we can include it.
-            # "Sanjaya": sanjaya 
         }
-    
-        tasks = [
-            get_response(vayu, "Vayu", prompt, client_pool),
-            get_response(aryabhata, "Aryabhata", prompt, client_pool),
-            get_response(chanakya, "Chanakya", prompt, client_pool),
-            get_response(ramanujan, "Ramanujan", prompt, client_pool)
-        ]
-        
-        results = await asyncio.gather(*tasks)
-        
-        # Map results back to names
-        named_results = {
-            "vayu": results[0],
-            "aryabhata": results[1],
-            "chanakya": results[2],
-            "ramanujan": results[3]
-        }
+
+        if complexity == "MULTITASK":
+             print("🔀 Multi-Task Mode: Distributing tasks...")
+             sub_tasks = await distribute_tasks(prompt)
+             
+             tasks = []
+             for task_info in sub_tasks:
+                 model_name = task_info.get("model", "vayu").lower()
+                 if model_name not in models_used: models_used.append(model_name)
+                 task_prompt = task_info.get("task", "")
+                 
+                 client = vayu # Default
+                 c_name = "Vayu"
+                 
+                 if "aryabhata" in model_name:
+                     client = aryabhata
+                     c_name = "Aryabhata"
+                 elif "chanakya" in model_name:
+                     client = chanakya
+                     c_name = "Chanakya"
+                 elif "ramanujan" in model_name:
+                     client = ramanujan
+                     c_name = "Ramanujan"
+                 elif "sanjaya" in model_name:
+                     client = sanjaya
+                     c_name = "Sanjaya"
+                     
+                 print(f"   -> Assigning to {c_name}: {task_prompt[:30]}...")
+                 tasks.append(get_response(client, c_name, task_prompt, client_pool, history=history))
+                 
+             results = await asyncio.gather(*tasks)
+             
+             # Map results back to names (heuristically taking the first model name found)
+             named_results = {}
+             for i, task_info in enumerate(sub_tasks):
+                  model_key = task_info.get("model", "vayu").lower()
+                  # Clean up key to match standard keys
+                  if "aryabhata" in model_key: key = "aryabhata"
+                  elif "chanakya" in model_key: key = "chanakya"
+                  elif "ramanujan" in model_key: key = "ramanujan"
+                  elif "sanjaya" in model_key: key = "sanjaya"
+                  else: key = "vayu"
+                  
+                  # If multiple tasks go to same model, append
+                  if key in named_results:
+                      named_results[key] += f"\n\n[Task {i+1}]: {results[i]}"
+                  else:
+                      named_results[key] = f"[Task {i+1}]: {results[i]}"
+
+             # Fill missing with "Skipped" to avoid UI issues
+             for k in ["vayu", "aryabhata", "chanakya", "ramanujan"]:
+                 if k not in named_results:
+                     named_results[k] = "Skipped (Not Assigned)"
+
+        else:
+            # Standard Council Mode
+            tasks = [
+                get_response(vayu, "Vayu", prompt, client_pool, history=history),
+                get_response(aryabhata, "Aryabhata", prompt, client_pool, history=history),
+                get_response(chanakya, "Chanakya", prompt, client_pool, history=history),
+                get_response(ramanujan, "Ramanujan", prompt, client_pool, history=history)
+            ]
+            models_used = ["vayu", "aryabhata", "chanakya", "ramanujan"]
+            
+            results = await asyncio.gather(*tasks)
+            
+            # Map results back to names
+            named_results = {
+                "vayu": results[0],
+                "aryabhata": results[1],
+                "chanakya": results[2],
+                "ramanujan": results[3]
+            }
     
         # Synthesis Phase
         print(f"Synthesizing Verdict for Job {job_id}...")
-        # Sanjaya synthesizes. If Sanjaya fails, we could try Ramanujan or Aryabhata as backup judge?
-        # For now, Sanjaya has its own internal failover (Flash model).
         verdict = await sanjaya.synthesize(prompt, named_results)
+        models_used.append("sanjaya")
+
+    # Calculate Metrics
+    elapsed = time.time() - start_time
+    latency_ms = int(elapsed * 1000)
+    
+    # Simple cost estimation heuristic
+    cost_usd = 0.002 # Base cost
+    if mode == "council": cost_usd = 0.015
+    elif mode == "multitask": cost_usd = 0.020
+    
+    # Inject Metadata into Verdict
+    try:
+        verdict_json = json.loads(verdict)
+        if isinstance(verdict_json, dict):
+            verdict_json["metadata"] = {
+                "mode": mode,
+                "latency_ms": latency_ms,
+                "models_used": models_used,
+                "timestamp": datetime.now().isoformat()
+            }
+            verdict = json.dumps(verdict_json)
+    except:
+        # If verdict is just text, try to wrap it or leave it
+        pass
+
+    # Store Metrics in Supabase
+    try:
+        supabase.table("metrics").insert({
+            "job_id": job_id,
+            "mode": mode,
+            "latency_ms": latency_ms,
+            "cost_usd": cost_usd,
+            "models_used": models_used,
+            "timestamp": datetime.now().isoformat()
+        }).execute()
+    except Exception as e:
+        print(f"Metrics Log Error: {e}")
 
     # Store in Supabase
     # 1. Store the Verdict (Encrypted)
