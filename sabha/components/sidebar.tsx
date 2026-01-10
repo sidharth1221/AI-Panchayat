@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { MessageSquarePlus, Clock, ChevronRight, Menu } from "lucide-react"
+import { MessageSquarePlus, Clock, Settings, Menu } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Skeleton } from "@/components/ui/skeleton"
+import Link from "next/link"
 
 interface SidebarProps {
     userId: string
@@ -71,55 +71,16 @@ export function Sidebar({ userId, onSelectHistory, onNewChat, isOpen, setIsOpen 
                     New Chat
                 </button>
 
-                <button
-                    onClick={async () => {
-                        const { supabase } = await import('@/lib/supabase');
-                        await supabase.auth.signOut();
-                        window.location.href = '/login';
-                    }}
-                    className="w-full flex items-center justify-center gap-2 bg-destructive/10 text-destructive py-2 px-4 rounded-xl font-medium shadow-sm hover:bg-destructive/20 transition-all mb-8 text-sm"
-                >
-                    Sign Out
-                </button>
+                <Link href="/history" className="w-full flex items-center gap-3 text-muted-foreground hover:text-foreground hover:bg-muted/50 py-3 px-4 rounded-xl transition-all mb-2">
+                    <Clock className="w-5 h-5" />
+                    <span className="font-medium">History</span>
+                </Link>
 
-                <div className="mb-4 text-xs font-bold uppercase tracking-widest text-muted-foreground/70 flex items-center gap-2">
-                    <Clock className="w-3 h-3" />
-                    Recent Verdicts
-                </div>
+                <Link href="/settings" className="w-full flex items-center gap-3 text-muted-foreground hover:text-foreground hover:bg-muted/50 py-3 px-4 rounded-xl transition-all">
+                    <Settings className="w-5 h-5" />
+                    <span className="font-medium">Settings</span>
+                </Link>
 
-                <div className="space-y-2 overflow-y-auto max-h-[calc(100vh-250px)] pr-2 scrollbar-thin scrollbar-thumb-muted-foreground/20">
-                    {loading ? (
-                        <div className="space-y-3 px-2">
-                            {[1, 2, 3, 4, 5].map((i) => (
-                                <div key={i} className="space-y-2">
-                                    <Skeleton className="h-4 w-3/4 bg-muted/40" />
-                                    <Skeleton className="h-3 w-1/2 bg-muted/20" />
-                                </div>
-                            ))}
-                        </div>
-                    ) : history.length === 0 ? (
-                        <div className="text-center py-10 text-xs text-muted-foreground italic">No historical records found.</div>
-                    ) : (
-                        history.map((item) => (
-                            <button
-                                key={item.id}
-                                onClick={() => {
-                                    onSelectHistory(item)
-                                    if (window.innerWidth < 1024) setIsOpen(false)
-                                }}
-                                className="w-full text-left p-3 rounded-lg hover:bg-muted/50 transition-colors group border border-transparent hover:border-border/50 relative overflow-hidden"
-                            >
-                                <div className="text-sm font-medium line-clamp-1 group-hover:text-primary transition-colors">
-                                    {item.prompt}
-                                </div>
-                                <div className="text-[10px] text-muted-foreground mt-1 flex items-center justify-between">
-                                    <span>{new Date(item.created_at).toLocaleDateString()}</span>
-                                    <ChevronRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity transform group-hover:translate-x-1" />
-                                </div>
-                            </button>
-                        ))
-                    )}
-                </div>
             </div>
 
             {/* Overlay for mobile */}

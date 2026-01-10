@@ -206,7 +206,7 @@ export default function Home() {
 
       {/* Sidebar */}
       <Sidebar
-        userId={user?.id || ''}
+        userId={user?.id || 'anon_user'}
         onSelectHistory={loadHistoryItem}
         onNewChat={handleNewChat}
         isOpen={isSidebarOpen}

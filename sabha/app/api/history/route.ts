@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { createDecipheriv, createHash } from 'crypto';
+import { createDecipheriv, createHash, createCipheriv } from 'crypto';
 
 // Initialize Supabase
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
             .from('verdicts')
             .select('*')
             .eq('user_id', userId)
-            .order('created_at', { ascending: true }) // Oldest first for chat history
+            .order('created_at', { ascending: false }) // Newest first for recent history
             .limit(50);
 
         if (error) throw error;
@@ -73,5 +73,75 @@ export async function GET(request: Request) {
     } catch (e) {
         console.error(e);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}
+
+export async function DELETE(request: Request) {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get('userId');
+    const id = searchParams.get('id');
+
+    if (!userId || !id) {
+        return NextResponse.json({ error: 'Missing userId or id' }, { status: 400 });
+    }
+
+    try {
+        const { error } = await supabase
+            .from('verdicts')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', userId);
+
+        if (error) throw error;
+
+        return NextResponse.json({ success: true });
+    } catch (e) {
+        console.error("Delete failed:", e);
+        return NextResponse.json({ error: 'Delete failed' }, { status: 500 });
+    }
+}
+
+// Encryption Helper
+function encrypt(text: string) {
+    try {
+        const secret = process.env.INTERNAL_SECRET || 'default_secret';
+        const key = createHash('sha256').update(String(secret)).digest();
+        const nonce = crypto.getRandomValues(new Uint8Array(12));
+
+        const cipher = createCipheriv('aes-256-gcm', key, nonce);
+        let encrypted = cipher.update(text, 'utf8', 'hex');
+        encrypted += cipher.final('hex');
+        const tag = cipher.getAuthTag().toString('hex');
+
+        return `${Buffer.from(nonce).toString('hex')}:${tag}:${encrypted}`;
+    } catch (e) {
+        console.error("Encryption failed:", e);
+        throw e;
+    }
+}
+
+export async function PATCH(request: Request) {
+    const body = await request.json();
+    const { userId, id, prompt } = body;
+
+    if (!userId || !id || !prompt) {
+        return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    try {
+        const encryptedPrompt = encrypt(prompt);
+
+        const { error } = await supabase
+            .from('verdicts')
+            .update({ prompt: encryptedPrompt })
+            .eq('id', id)
+            .eq('user_id', userId);
+
+        if (error) throw error;
+
+        return NextResponse.json({ success: true, prompt });
+    } catch (e) {
+        console.error("Update failed:", e);
+        return NextResponse.json({ error: 'Update failed' }, { status: 500 });
     }
 }

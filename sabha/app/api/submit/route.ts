@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { redis } from '@/lib/redis';
 
 // Rate Limiting Constants
-const RATE_LIMIT_WINDOW = 600; // 10 minutes
-const RATE_LIMIT_MAX_REQUESTS = 5;
+const RATE_LIMIT_WINDOW = 60; // 1 minute
+const RATE_LIMIT_MAX_REQUESTS = 20; // 20 requests per minute
 
 export async function POST(request: Request) {
     try {
@@ -15,10 +15,10 @@ export async function POST(request: Request) {
         }
 
         // 1. Kavacha: Rate Limiting
-        // Using a simple IP-based or UserID-based key
-        // In Vercel, x-forwarded-for or similar headers can be used for IP
+        // Prefer User ID for logged in users, otherwise fall back to IP
         const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
-        const rateLimitKey = `rate_limit:${ip}`;
+        const identifier = (user_id && user_id !== 'anon_user') ? user_id : ip;
+        const rateLimitKey = `rate_limit:${identifier}`;
 
         const currentRequests = await redis.incr(rateLimitKey);
 

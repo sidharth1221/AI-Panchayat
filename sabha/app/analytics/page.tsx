@@ -26,56 +26,57 @@ export default function AnalyticsPage() {
     })
 
     useEffect(() => {
+        const calculateStats = (data: Metric[]) => {
+            let totalSpeedLatency = 0
+            let countSpeed = 0
+            let totalCouncilLatency = 0
+            let countCouncil = 0
+            let totalCost = 0
+
+            data.forEach(m => {
+                totalCost += m.cost_usd || 0
+                if (m.mode === 'speed' || m.mode === 'SIMPLE') {
+                    totalSpeedLatency += m.latency_ms
+                    countSpeed++
+                } else {
+                    totalCouncilLatency += m.latency_ms
+                    countCouncil++
+                }
+            })
+
+            setStats({
+                avgLatencySpeed: countSpeed ? totalSpeedLatency / countSpeed : 0,
+                avgLatencyCouncil: countCouncil ? totalCouncilLatency / countCouncil : 0,
+                avgLatencyCount: 0, // Unused
+                totalCost,
+                totalRequests: data.length
+            })
+        }
+
+        const fetchMetrics = async () => {
+            try {
+                const { data, error } = await supabase
+                    .from('metrics')
+                    .select('*')
+                    .order('timestamp', { ascending: false })
+                    .limit(50)
+
+                if (error) throw error
+
+                if (data) {
+                    setMetrics(data)
+                    calculateStats(data)
+                }
+            } catch (e) {
+                console.error("Error fetching metrics:", e)
+            } finally {
+                setLoading(false)
+            }
+        }
         fetchMetrics()
     }, [])
 
-    const fetchMetrics = async () => {
-        try {
-            const { data, error } = await supabase
-                .from('metrics')
-                .select('*')
-                .order('timestamp', { ascending: false })
-                .limit(50)
 
-            if (error) throw error
-
-            if (data) {
-                setMetrics(data)
-                calculateStats(data)
-            }
-        } catch (e) {
-            console.error("Error fetching metrics:", e)
-        } finally {
-            setLoading(false)
-        }
-    }
-
-    const calculateStats = (data: Metric[]) => {
-        let totalSpeedLatency = 0
-        let countSpeed = 0
-        let totalCouncilLatency = 0
-        let countCouncil = 0
-        let totalCost = 0
-
-        data.forEach(m => {
-            totalCost += m.cost_usd || 0
-            if (m.mode === 'speed' || m.mode === 'SIMPLE') {
-                totalSpeedLatency += m.latency_ms
-                countSpeed++
-            } else {
-                totalCouncilLatency += m.latency_ms
-                countCouncil++
-            }
-        })
-
-        setStats({
-            avgLatencySpeed: countSpeed ? totalSpeedLatency / countSpeed : 0,
-            avgLatencyCouncil: countCouncil ? totalCouncilLatency / countCouncil : 0,
-            avgLatencyCount: 0, // Unused
-            totalCost,
-            totalRequests: data.length
-        })
-    }
 
     if (loading) {
         return (
